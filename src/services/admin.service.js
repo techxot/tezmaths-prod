@@ -300,25 +300,12 @@ async function getDashboardStats(force = false) {
   }
 
   if (!cachedGameplayUsers) {
-    let quizUsers = 0;
-    let practiceUsers = 0;
-    if (cachedUsers && cachedUsers.length > 0) {
-      cachedUsers.forEach((u) => {
-        if ((u.currentLevel && u.currentLevel > 1) || (u.completedLevels && Object.keys(u.completedLevels).length > 0) || u.totalQuizzesPlayed > 0) {
-          quizUsers++;
-        }
-        if (u.totalPracticeSessions > 0 || u.practiceProgress) {
-          practiceUsers++;
-        }
-      });
-    }
     cachedGameplayUsers = {
-      quiz: quizUsers,
-      practice: practiceUsers,
+      quiz: 0,
+      practice: 0,
       botBattle: 0,
       friendBattle: 0,
     };
-    db.ref("_counts/gameplayUsers").update(cachedGameplayUsers).catch(() => {});
   }
 
   return {
