@@ -1,19 +1,6 @@
 const { db } = require("../config/firebase");
 
-/**
- * Content Cache Service — Server-side proxy for static content data.
- *
- * Railway has an ephemeral filesystem so disk cache is useless across deploys.
- * We use Firebase _cache/content/* to persist data across deploys.
- *
- * Read flow per cache key:
- *   1. In-memory        — 0 Firebase reads (process lifetime)
- *   2. _cache/content/X — reads persisted cache (~KB, survives deploys)
- *   3. Real source node — reads actual data (first ever or after invalidation)
- *      └─ writes result back to _cache/content/X
- *
- * Firebase reads per key: 1 ever (until admin invalidates)
- */
+// Content Cache Service: provides in-memory and Firebase persistent caching for static content.
 
 // ─── In-memory caches ─────────────────────────────────────────────────────────
 const practiceTopicsCache = { data: null };
@@ -53,8 +40,6 @@ async function deleteFromFbCache(key) {
   } catch (_) {}
 }
 
-
-
 // ─── Practice Topics ──────────────────────────────────────────────────────────
 
 async function getPracticeTopics() {
@@ -64,7 +49,6 @@ async function getPracticeTopics() {
   const fbData = await loadFromFbCache("practiceTopics");
   if (fbData !== null) {
     practiceTopicsCache.data = fbData;
-    console.log(`[content.service] ✅ practiceTopics loaded from _cache`);
     return fbData;
   }
 
@@ -72,8 +56,6 @@ async function getPracticeTopics() {
   const snapshot = await db.ref("practiceTopics").once("value");
   const data = snapshot.exists() ? snapshot.val() : [];
   practiceTopicsCache.data = data;
-  const count = Array.isArray(data) ? data.length : Object.keys(data).length;
-  console.log(`[content.service] Practice topics cache loaded: ${count} topics`);
   await saveToFbCache("practiceTopics", data);
   return data;
 }
@@ -87,7 +69,6 @@ async function getPracticeQuestions(topicId) {
   const fbData = await loadFromFbCache(`practiceQuestions/${topicId}`);
   if (fbData !== null) {
     practiceQuestionsCache.set(topicId, fbData);
-    console.log(`[content.service] ✅ practiceQuestions/${topicId} loaded from _cache`);
     return fbData;
   }
 
@@ -95,8 +76,6 @@ async function getPracticeQuestions(topicId) {
   const snapshot = await db.ref(`practiceQuestions/${topicId}`).once("value");
   const data = snapshot.exists() ? snapshot.val() : [];
   practiceQuestionsCache.set(topicId, data);
-  const count = Array.isArray(data) ? data.length : Object.keys(data).length;
-  console.log(`[content.service] Practice questions cache loaded for topic ${topicId}: ${count} questions`);
   await saveToFbCache(`practiceQuestions/${topicId}`, data);
   return data;
 }
@@ -109,15 +88,12 @@ async function getQuizLevels() {
   const fbData = await loadFromFbCache("quizLevels");
   if (fbData !== null) {
     quizLevelsCache.data = fbData;
-    console.log(`[content.service] ✅ quizLevels loaded from _cache`);
     return fbData;
   }
 
   const snapshot = await db.ref("quizLevels").once("value");
   const data = snapshot.exists() ? snapshot.val() : [];
   quizLevelsCache.data = data;
-  const count = Array.isArray(data) ? data.length : Object.keys(data).length;
-  console.log(`[content.service] Quiz levels cache loaded: ${count} levels`);
   await saveToFbCache("quizLevels", data);
   return data;
 }
@@ -130,15 +106,12 @@ async function getVideos() {
   const fbData = await loadFromFbCache("videos");
   if (fbData !== null) {
     videosCache.data = fbData;
-    console.log(`[content.service] ✅ videos loaded from _cache`);
     return fbData;
   }
 
   const snapshot = await db.ref("videos").once("value");
   const data = snapshot.exists() ? snapshot.val() : [];
   videosCache.data = data;
-  const count = Array.isArray(data) ? data.length : Object.keys(data).length;
-  console.log(`[content.service] Videos cache loaded: ${count} videos`);
   await saveToFbCache("videos", data);
   return data;
 }
@@ -151,52 +124,13 @@ async function getStudyWall() {
   const fbData = await loadFromFbCache("studyWall");
   if (fbData !== null) {
     studyWallCache.data = fbData;
-    console.log(`[content.service] ✅ studyWall loaded from _cache`);
     return fbData;
   }
 
   const snapshot = await db.ref("studyWall").once("value");
   const data = snapshot.exists() ? snapshot.val() : [];
   studyWallCache.data = data;
-  const count = Array.isArray(data) ? data.length : Object.keys(data).length;
-  console.log(`[content.service] Study wall cache loaded: ${count} items`);
   await saveToFbCache("studyWall", data);
-  return data;
-}
-
-// ─── Study Topics ─────────────────────────────────────────────────────────────
-
-async function getStudyTopics() {
-  if (studyTopicsCache.data !== null) {
-    return studyTopicsCache.data;
-  }
-
-  const snapshot = await db.ref("studyTopics").once("value");
-  const data = snapshot.exists() ? snapshot.val() : [];
-
-  studyTopicsCache.data = data;
-  const count = Array.isArray(data) ? data.length : Object.keys(data).length;
-  console.log(`[content.service] Study topics cache loaded: ${count} topics`);
-
-  return data;
-}
-
-// ─── Study Content (per topicId) ──────────────────────────────────────────────
-
-async function getStudyContent(topicId) {
-  const cached = studyContentsCache.get(topicId);
-  if (cached !== undefined) {
-    return cached;
-  }
-
-  // Data is nested: studyContents/{topicId}/{contentId}
-  const snapshot = await db.ref(`studyContents/${topicId}`).once("value");
-  const data = snapshot.exists() ? snapshot.val() : null;
-
-  studyContentsCache.set(topicId, data);
-  const count = data ? Object.keys(data).length : 0;
-  console.log(`[content.service] Study content cache loaded for topic ${topicId}: ${count} items`);
-
   return data;
 }
 
@@ -208,7 +142,6 @@ async function getAppConfig() {
   const fbData = await loadFromFbCache("appConfig");
   if (fbData !== null) {
     appConfigCache.data = fbData;
-    console.log(`[content.service] ✅ appConfig loaded from _cache`);
     return fbData;
   }
 
@@ -229,7 +162,6 @@ async function getAppConfig() {
   };
 
   appConfigCache.data = data;
-  console.log(`[content.service] App config cache loaded: adSettings, subscriptionPricing, practiceTimerDurations, practiceLevelSettings`);
   await saveToFbCache("appConfig", data);
   return data;
 }
@@ -242,15 +174,12 @@ async function getStudyTopics() {
   const fbData = await loadFromFbCache("studyTopics");
   if (fbData !== null) {
     studyTopicsCache.data = fbData;
-    console.log(`[content.service] ✅ studyTopics loaded from _cache`);
     return fbData;
   }
 
   const snapshot = await db.ref("studyTopics").once("value");
   const data = snapshot.exists() ? snapshot.val() : {};
   studyTopicsCache.data = data;
-  const count = typeof data === "object" ? Object.keys(data).length : 0;
-  console.log(`[content.service] Study topics cache loaded: ${count} topics`);
   await saveToFbCache("studyTopics", data);
   return data;
 }
@@ -263,15 +192,12 @@ async function getStudyContent(topicId) {
   const fbData = await loadFromFbCache(`studyContents/${topicId}`);
   if (fbData !== null) {
     studyContentsCache.set(topicId, fbData);
-    console.log(`[content.service] ✅ studyContents/${topicId} loaded from _cache`);
     return fbData;
   }
 
   const snapshot = await db.ref(`studyContents/${topicId}`).once("value");
   const data = snapshot.exists() ? snapshot.val() : {};
   studyContentsCache.set(topicId, data);
-  const count = typeof data === "object" ? Object.keys(data).length : 0;
-  console.log(`[content.service] Study contents cache loaded for topic ${topicId}: ${count} items`);
   await saveToFbCache(`studyContents/${topicId}`, data);
   return data;
 }
@@ -283,49 +209,39 @@ async function invalidate(cacheKey, topicId) {
     case "practiceTopics":
       practiceTopicsCache.data = null;
       await deleteFromFbCache("practiceTopics");
-      console.log(`[content.service] Cache invalidated: practiceTopics`);
       break;
     case "practiceQuestions":
       if (topicId) {
         practiceQuestionsCache.delete(topicId);
         await deleteFromFbCache(`practiceQuestions/${topicId}`);
-        console.log(`[content.service] Cache invalidated: practiceQuestions/${topicId}`);
       } else {
         practiceQuestionsCache.clear();
         await deleteFromFbCache("practiceQuestions");
-        console.log(`[content.service] Cache invalidated: all practiceQuestions`);
       }
       break;
     case "quizLevels":
       quizLevelsCache.data = null;
       await deleteFromFbCache("quizLevels");
-      console.log(`[content.service] Cache invalidated: quizLevels`);
       break;
     case "videos":
       videosCache.data = null;
       await deleteFromFbCache("videos");
-      console.log(`[content.service] Cache invalidated: videos`);
       break;
     case "studyWall":
       studyWallCache.data = null;
       await deleteFromFbCache("studyWall");
-      console.log(`[content.service] Cache invalidated: studyWall`);
       break;
     case "studyTopics":
       studyTopicsCache.data = null;
-      console.log(`[content.service] Cache invalidated: studyTopics`);
       break;
     case "studyContents":
       studyContentsCache.clear();
-      console.log(`[content.service] Cache invalidated: studyContents`);
       break;
     case "appConfig":
       appConfigCache.data = null;
       await deleteFromFbCache("appConfig");
-      console.log(`[content.service] Cache invalidated: appConfig`);
       break;
     default:
-      console.log(`[content.service] Unknown cache key: ${cacheKey}`);
       return false;
   }
   return true;
@@ -341,7 +257,6 @@ async function invalidateAll() {
   studyContentsCache.clear();
   appConfigCache.data = null;
   try { await db.ref("_cache/content").remove(); } catch (_) {}
-  console.log(`[content.service] All content caches invalidated`);
 }
 
 module.exports = {

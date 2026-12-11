@@ -3,14 +3,7 @@ const path = require("path");
 const { db } = require("../config/firebase");
 const admin = require("firebase-admin");
 
-/**
- * Admin Service — User list with Local Disk and Firebase-backed persistent cache.
- *
- * Prevents bulk /users downloads (14.12 MB) on cold start:
- *   1. Local disk cache (.cache/admin-users.json) — 0 Firebase bandwidth
- *   2. Firebase _cache/adminUsers                — stripped cache
- *   3. Single-flight mutex (bootstrapPromise)    — prevents concurrent parallel downloads
- */
+// Admin Service: manages user listings with local disk and Firebase persistent caching.
 
 let cachedUsers = null;
 let cacheTimestamp = 0;
@@ -67,7 +60,6 @@ function loadFromDiskCache() {
       if (parsed && Array.isArray(parsed.users) && parsed.users.length > 0) {
         cachedUsers = parsed.users;
         cacheTimestamp = parsed.timestamp || Date.now();
-        console.log(`[admin.service] ✅ Loaded ${cachedUsers.length} users from LOCAL DISK cache — 0 Firebase reads!`);
         return true;
       }
     }
@@ -83,7 +75,6 @@ function saveToDiskCache(users, timestamp) {
       fs.mkdirSync(CACHE_DIR, { recursive: true });
     }
     fs.writeFileSync(LOCAL_CACHE_PATH, JSON.stringify({ users, timestamp }));
-    console.log(`[admin.service] 💾 Saved ${users.length} users to local disk cache`);
   } catch (err) {
     console.warn("[admin.service] Local disk cache save failed:", err.message);
   }
@@ -100,7 +91,6 @@ async function loadFromFirebaseCache() {
     cachedUsers = entry.users;
     cacheTimestamp = entry.timestamp || Date.now();
     saveToDiskCache(cachedUsers, cacheTimestamp);
-    console.log(`[admin.service] ✅ Loaded ${cachedUsers.length} users from Firebase _cache/adminUsers`);
     return true;
   } catch (err) {
     console.warn("[admin.service] Firebase cache load failed:", err.message);
@@ -189,7 +179,6 @@ async function syncNewUsers() {
       cacheTimestamp = Date.now();
       saveToDiskCache(cachedUsers, cacheTimestamp);
       db.ref(FIREBASE_CACHE_PATH).set({ users: cachedUsers, timestamp: cacheTimestamp }).catch(() => {});
-      console.log(`[admin.service] 🔄 Synced ${newUsers.length} newly registered user(s) into cache (total: ${cachedUsers.length})`);
     }
   } catch (err) {
     console.warn("[admin.service] New users incremental sync error:", err.message);
@@ -244,20 +233,26 @@ async function getUsers({ page = 1, limit = 50, search = "" } = {}) {
 async function invalidateCache() {
   cachedUsers = null;
   cacheTimestamp = 0;
+  cachedQuizCount = null;
+  cachedVideoCount = null;
+  cachedGameplayUsers = null;
+  cachedGameplayByDate = null;
+  contentCacheTimestamp = 0;
   try {
     if (fs.existsSync(LOCAL_CACHE_PATH)) fs.unlinkSync(LOCAL_CACHE_PATH);
   } catch (_) {}
-  console.log("[admin.service] In-memory & disk cache invalidated (Firebase cache preserved)");
 }
 
 // ─── Dashboard stats (Lightweight — Never downloads /users) ────────────────────
 
 let cachedQuizCount = null;
 let cachedVideoCount = null;
+let cachedGameplayUsers = null;
+let cachedGameplayByDate = null;
 let contentCacheTimestamp = 0;
-const CONTENT_CACHE_TTL = 12 * 60 * 60 * 1000;
+const CONTENT_CACHE_TTL = 60 * 1000; // 1 minute TTL for live dashboard counts
 
-async function getDashboardStats() {
+async function getDashboardStats(force = false) {
   await bootstrapUsersCache();
   await syncNewUsers();
 
@@ -273,14 +268,16 @@ async function getDashboardStats() {
   }
 
   const now = Date.now();
-  if (cachedQuizCount === null || now - contentCacheTimestamp > CONTENT_CACHE_TTL) {
+  if (force || cachedQuizCount === null || now - contentCacheTimestamp > CONTENT_CACHE_TTL) {
     try {
       const countsSnap = await db.ref("_counts").once("value");
       if (countsSnap.exists()) {
-        const counts = countsSnap.val();
+        const counts = countsSnap.val() || {};
         cachedQuizCount = counts.quizzes || 0;
         cachedVideoCount = counts.videos || 0;
         if (counts.users) totalUsers = Math.max(totalUsers, counts.users);
+        cachedGameplayUsers = counts.gameplayUsers || null;
+        cachedGameplayByDate = counts.gameplayByDate || {};
       }
     } catch (err) {
       console.warn("[admin.service] Content count read failed:", err.message);
@@ -290,6 +287,15 @@ async function getDashboardStats() {
     contentCacheTimestamp = now;
   }
 
+  if (!cachedGameplayUsers) {
+    cachedGameplayUsers = {
+      quiz: 0,
+      practice: 0,
+      botBattle: 0,
+      friendBattle: 0,
+    };
+  }
+
   return {
     totalUsers: totalUsers || 0,
     totalReferrals,
@@ -297,6 +303,13 @@ async function getDashboardStats() {
     totalQuizzes: cachedQuizCount || 0,
     totalVideos: cachedVideoCount || 0,
     totalPointsDistributed: totalPoints,
+    gameplayUsers: cachedGameplayUsers || {
+      quiz: 0,
+      practice: 0,
+      botBattle: 0,
+      friendBattle: 0,
+    },
+    gameplayByDate: cachedGameplayByDate || {},
   };
 }
 

@@ -4,12 +4,7 @@ let cachedLeaderboard = null;
 let cacheTimestamp = 0;
 const CACHE_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
 
-/**
- * Computes the top-10 leaderboard and optionally includes the requesting user's rank.
- * Reads from the lightweight /leaderboard node instead of the full /users node.
- * @param {string|null} requestingUserId - UID from the verified Firebase token, or null for unauthenticated.
- * @returns {{ leaderboard: LeaderboardEntry[], currentUser?: LeaderboardEntry }}
- */
+/** Computes top-10 leaderboard and requester rank from /leaderboard node. */
 async function getLeaderboard(requestingUserId = null) {
   const now = Date.now();
 
@@ -74,11 +69,7 @@ async function getLeaderboard(requestingUserId = null) {
   return { leaderboard: top10, currentUser };
 }
 
-/**
- * Fallback for when /leaderboard node doesn't exist yet (pre-migration).
- * OPTIMIZED: Instead of downloading ALL /users (14 MB), returns empty and logs a warning.
- * The migration script should be run to populate /leaderboard before this is needed.
- */
+/** Fallback leaderboard loader if /leaderboard node is empty. */
 async function getLeaderboardFromUsers(requestingUserId) {
   console.warn("[Leaderboard] FALLBACK TRIGGERED — /leaderboard node is empty. Run migrate-leaderboard.js to populate it.");
   

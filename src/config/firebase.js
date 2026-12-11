@@ -6,7 +6,6 @@ let serviceAccount;
 if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
   try {
     serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
-    console.log("[Firebase Admin] using FIREBASE_SERVICE_ACCOUNT_JSON");
   } catch (e) {
     console.warn("[Firebase Admin] FIREBASE_SERVICE_ACCOUNT_JSON parse failed:", e.message);
   }
@@ -53,12 +52,6 @@ if (!admin.apps.length) {
   admin.initializeApp({
     credential: admin.credential.cert(serviceAccount),
     databaseURL,
-  });
-
-  console.log("[Firebase Admin] initialized", {
-    projectId: serviceAccount.project_id || serviceAccount.projectId,
-    databaseURL,
-    clientEmail: serviceAccount.client_email || serviceAccount.clientEmail,
   });
 }
 
