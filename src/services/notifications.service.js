@@ -8,12 +8,8 @@ async function sendToAllUsers(title, message, redirect = "") {
     const downloadTime = Date.now() - startTime;
     
     if (!tokensSnap.exists()) {
-      console.log("[notifications] No FCM tokens found in /fcmTokens index");
       return { sent: 0, failure: 0 };
     }
-
-    const rawSize = JSON.stringify(tokensSnap.val()).length;
-    console.log(`[notifications] ⚠️ BANDWIDTH: Downloaded ${(rawSize / 1024).toFixed(1)} KB from /fcmTokens in ${downloadTime}ms`);
 
     const tokenToUser = {};
     const rawTokens = tokensSnap.val();
@@ -26,8 +22,6 @@ async function sendToAllUsers(title, message, redirect = "") {
 
     const tokens = Object.keys(tokenToUser);
     if (tokens.length === 0) return { sent: 0, failure: 0 };
-
-    console.log(`Sending to ${tokens.length} devices...`);
 
     const messages = tokens.map((token) => ({
       token,
@@ -96,11 +90,9 @@ async function sendToAllUsers(title, message, redirect = "") {
 
       if (removeOps.length > 0) {
         await Promise.allSettled(removeOps);
-        console.log(`Removed ${removeOps.length / 2} stale token(s)`);
       }
     }
 
-    console.log(`FCM result: success=${success} failure=${failure}`);
     return { sent: success, failure };
   } catch (error) {
     console.error("sendToAllUsers error:", error);
@@ -124,7 +116,6 @@ async function processScheduledNotifications() {
 
     for (const [notifId, notif] of Object.entries(notifications)) {
       if (notif.scheduledTime <= now) {
-        console.log(`Sending scheduled: ${notif.title}`);
         await sendToAllUsers(notif.title, notif.message, notif.redirect || "");
         updates[`notifications/${notifId}/status`] = "sent";
         updates[`notifications/${notifId}/sentTime`] = now;

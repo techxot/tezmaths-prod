@@ -1,22 +1,13 @@
 const { db } = require("../config/firebase");
 const { getFirestore } = require("firebase-admin/firestore");
 
-/**
- * Cleanup service that removes stale data from Firebase to prevent
- * unbounded growth of rooms, roomQuestions, and payment logs.
- * 
- * Runs as a scheduled cron job (every 6 hours).
- */
+// Database cleanup service for pruning stale rooms, orphaned questions, and expired logs.
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
 
-/**
- * Removes battle rooms older than 6 hours that are finished or abandoned.
- * OPTIMIZED: Uses query to fetch only old rooms instead of downloading the entire node.
- * Also removes their associated roomQuestions and matchmaking entries.
- */
+// Cleans up battle rooms older than 6 hours that are finished or abandoned.
 async function cleanupOldRooms() {
     const cutoff = Date.now() - SIX_HOURS_MS;
     let removedCount = 0;
@@ -54,7 +45,6 @@ async function cleanupOldRooms() {
             }
         }
 
-        console.log(`[Cleanup] Removed ${removedCount} old rooms`);
         return { removedRooms: removedCount };
     } catch (error) {
         console.error("[Cleanup] cleanupOldRooms error:", error.message);
@@ -62,10 +52,7 @@ async function cleanupOldRooms() {
     }
 }
 
-/**
- * Archives payment logs older than 90 days.
- * OPTIMIZED: Uses orderByChild query to only fetch old logs instead of entire node.
- */
+// Archives payment logs older than 90 days.
 async function cleanupOldPaymentLogs() {
     const cutoff = Date.now() - NINETY_DAYS_MS;
     let removedCount = 0;
@@ -104,7 +91,6 @@ async function cleanupOldPaymentLogs() {
             }
         }
 
-        console.log(`[Cleanup] Removed ${removedCount} old payment logs`);
         return { removedLogs: removedCount };
     } catch (error) {
         console.error("[Cleanup] cleanupOldPaymentLogs error:", error.message);
@@ -112,10 +98,7 @@ async function cleanupOldPaymentLogs() {
     }
 }
 
-/**
- * Removes orphaned roomQuestions entries that have no corresponding room.
- * OPTIMIZED: Uses shallow reads to get only keys (~2KB) instead of full node data.
- */
+// Removes orphaned roomQuestions entries with no corresponding room.
 async function cleanupOrphanedRoomQuestions() {
     let removedCount = 0;
 
@@ -147,7 +130,6 @@ async function cleanupOrphanedRoomQuestions() {
             await db.ref().update(updates);
         }
 
-        console.log(`[Cleanup] Removed ${removedCount} orphaned roomQuestions`);
         return { removedQuestions: removedCount };
     } catch (error) {
         console.error("[Cleanup] cleanupOrphanedRoomQuestions error:", error.message);
@@ -155,14 +137,7 @@ async function cleanupOrphanedRoomQuestions() {
     }
 }
 
-/**
- * Removes Firestore battle rooms older than 6 hours.
- * Human battles now live in Firestore — this cleans up finished/abandoned rooms
- * along with their associated roomQuestions and matchmaking entries.
- * 
- * Note: Firestore batch limit is 500 operations, so we limit to 100 rooms
- * (each room = 3 deletes: room + questions + matchmaking = 300 ops max).
- */
+// Removes Firestore battle rooms older than 6 hours.
 async function cleanupOldFirestoreRooms() {
     const firestore = getFirestore();
     const cutoff = new Date(Date.now() - SIX_HOURS_MS);
@@ -186,7 +161,6 @@ async function cleanupOldFirestoreRooms() {
         });
 
         await batch.commit();
-        console.log(`[Cleanup] Removed ${removedCount} old Firestore rooms`);
         return { removedRooms: removedCount };
     } catch (error) {
         console.error("[Cleanup] cleanupOldFirestoreRooms error:", error.message);
@@ -194,11 +168,8 @@ async function cleanupOldFirestoreRooms() {
     }
 }
 
-/**
- * Main cleanup function — runs all cleanup tasks.
- */
+// Main cleanup function — executes all cleanup tasks in parallel.
 async function runCleanup() {
-    console.log("[Cleanup] Starting scheduled cleanup...");
     const results = await Promise.allSettled([
         cleanupOldRooms(),
         cleanupOldFirestoreRooms(),
@@ -211,8 +182,6 @@ async function runCleanup() {
             console.error(`[Cleanup] Task ${i} failed:`, result.reason);
         }
     });
-
-    console.log("[Cleanup] Completed.");
 }
 
 module.exports = { runCleanup, cleanupOldRooms, cleanupOldFirestoreRooms, cleanupOldPaymentLogs, cleanupOrphanedRoomQuestions };

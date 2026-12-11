@@ -1,19 +1,6 @@
 const { db } = require("../config/firebase");
 
-/**
- * Quiz Cache Service — Server-side proxy for quiz data.
- *
- * Railway has an ephemeral filesystem so disk cache is useless across deploys.
- * Instead we use Firebase itself as the persistent cache store under _cache/quizzes/{level}.
- *
- * Read flow per level:
- *   1. In-memory map        — 0 Firebase reads (process lifetime)
- *   2. _cache/quizzes/{level} — ~400KB read from cache node (survives deploys)
- *   3. /quizzes/{level}     — ~400KB read from real data (first ever or after invalidation)
- *      └─ writes result back to _cache/quizzes/{level}
- *
- * Firebase reads per level: 1 ever (until invalidated by admin)
- */
+// Quiz Cache Service: manages in-memory and Firebase-backed level quiz caching.
 
 const quizCache = new Map(); // in-memory: level → { data, timestamp }
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -49,17 +36,11 @@ async function deleteFromFirebaseCache(level) {
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
-/**
- * Get quizzes for a specific level.
- * Memory (0 Firebase reads) → _cache/quizzes/{level} (~30KB) → /quizzes/{level} (fallback ~30KB).
- * Lazy loaded on-demand: NEVER downloads all levels in bulk.
- */
+// Fetches quizzes for a specific level from memory, Firebase cache, or source.
 async function getQuizzesByLevel(level) {
-
   const now = Date.now();
   const cached = quizCache.get(level);
   if (cached && now - cached.timestamp < CACHE_TTL_MS) {
-    console.log(`[quiz.service] ⚡ Level ${level} → MEMORY CACHE`);
     return cached.data;
   }
 
@@ -67,12 +48,10 @@ async function getQuizzesByLevel(level) {
   const fbCached = await loadFromFirebaseCache(level);
   if (fbCached) {
     quizCache.set(level, fbCached);
-    console.log(`[quiz.service] ✅ Level ${level} loaded from _cache/quizzes — 0 /quizzes reads`);
     return fbCached.data;
   }
 
   // L3: Real Firebase data — only on first ever request or after invalidation
-  console.log(`[quiz.service] Cache miss level ${level} — fetching /quizzes/${level}`);
   const snapshot = await db.ref(`quizzes/${level}`).once("value");
 
   if (!snapshot.exists()) {
@@ -87,37 +66,26 @@ async function getQuizzesByLevel(level) {
   });
 
   quizCache.set(level, { data: quizzes, timestamp: now });
-  await saveToFirebaseCache(level, quizzes, now); // persist for next deploy
-  console.log(`[quiz.service] ✅ Level ${level} cached: ${quizzes.length} quizzes, ~${Math.round(JSON.stringify(quizzes).length / 1024)} KB`);
+  await saveToFirebaseCache(level, quizzes, now);
 
   return quizzes;
 }
 
-/**
- * Invalidate cache for a specific level (called when admin updates quizzes).
- */
+// Invalidate cache for a specific level (called when admin updates quizzes).
 async function invalidateLevel(level) {
   quizCache.delete(level);
   await deleteFromFirebaseCache(level);
-  console.log(`[quiz.service] Cache invalidated for level ${level}`);
 }
 
-/**
- * Invalidate all quiz cache (called when admin does bulk operations).
- */
+// Invalidate all quiz cache (called when admin does bulk operations).
 async function invalidateAll() {
   quizCache.clear();
   try {
     await db.ref("_cache/quizzes").remove();
   } catch (_) {}
-  console.log("[quiz.service] All quiz cache invalidated");
 }
 
-/**
- * Get random lightweight questions for battles.
- * Gathers questions from levels 1-10, picks `count` randomly, and returns
- * ONLY the fields needed for the battle UI (~15 KB instead of 2.5 MB).
- */
+// Fetches lightweight random questions across levels 1-10 for battles.
 async function getBattleQuestions(count = 25) {
   const pool = [];
   for (let lvl = 1; lvl <= 10; lvl++) {
@@ -155,9 +123,7 @@ async function getBattleQuestions(count = 25) {
   return pool.slice(0, count);
 }
 
-/**
- * Get cache stats for monitoring.
- */
+// Get cache stats for monitoring.
 function getCacheStats() {
   const stats = { cachedLevels: quizCache.size, levels: {} };
   for (const [level, entry] of quizCache) {
