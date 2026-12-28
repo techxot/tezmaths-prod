@@ -107,7 +107,6 @@ async function createOrder({ userId, amount, planId, duration }) {
       const pricing = snap.val();
       if (pricing && pricing.price) {
         finalAmount = Number(pricing.price);
-        console.log(`[createOrder] Server-validated price for ${planId}: ₹${finalAmount} (Client sent: ₹${amount})`);
       }
     } catch (err) {
       console.warn("[createOrder] Could not validate price against DB, using client amount:", err.message);
@@ -167,8 +166,6 @@ async function handleWebhookEvent(event, payload) {
   // Fallback if still unknown
   duration = duration === "yearly" ? "yearly" : "monthly";
 
-  console.log(`Webhook: ${event} | userId: ${userId || "N/A"} | duration: ${duration}`);
-
   if (!userId) {
     console.warn("Webhook: No userId in notes, skipping");
     return;
@@ -199,7 +196,6 @@ async function handleWebhookEvent(event, payload) {
       duration,
       initialEndDate,
     });
-    console.log(`Activated: ${userId} → initial end: ${new Date(initialEndDate).toISOString()}`);
     return;
   }
 
@@ -234,7 +230,6 @@ async function handleWebhookEvent(event, payload) {
       duration,
       newEndDate,
     });
-    console.log(`Renewed: ${userId} → new end: ${new Date(newEndDate).toISOString()}`);
     return;
   }
 
@@ -256,7 +251,6 @@ async function handleWebhookEvent(event, payload) {
       subscriptionEndDate: finalEndDate,
     });
     await writePaymentLog(userId, `cancelled_${Date.now()}`, { type: "subscription_cancelled", subscriptionId: subscriptionEntity?.id || entity?.id || null });
-    console.log(`Cancelled: ${userId} → preserved end: ${new Date(finalEndDate).toISOString()}`);
     return;
   }
 
@@ -286,7 +280,6 @@ async function handleWebhookEvent(event, payload) {
   }
 
   await writePaymentLog(userId, `ignored_${Date.now()}`, { type: "ignored_event", event });
-  console.log(`Ignored webhook event: ${event}`);
 }
 
 module.exports = { createSubscription, cancelSubscription, createOrder, handleWebhookEvent };

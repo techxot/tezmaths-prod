@@ -36,6 +36,16 @@ router.get("/practice-questions/:topicId", verifyFirebaseToken, async (req, res)
 
     const data = await getPracticeQuestions(topicId);
     res.set("Cache-Control", "public, max-age=3600, stale-while-revalidate=600");
+
+    // Optional ?difficulty=easy|moderate|difficult — send only that part of the
+    // topic (old level1..level20 data is skipped) to keep egress small.
+    // Same cached data as before: no extra Firebase reads.
+    const { difficulty } = req.query;
+    if (["easy", "moderate", "difficult"].includes(difficulty)) {
+      const part = data && typeof data === "object" ? data[difficulty] ?? null : null;
+      return res.json({ practiceQuestions: { [difficulty]: part }, topicId, difficulty });
+    }
+
     return res.json({ practiceQuestions: data, topicId });
   } catch (error) {
     console.error("[content] GET /practice-questions/:topicId error:", error.message);

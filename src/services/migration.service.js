@@ -1,18 +1,10 @@
 const { db } = require("../config/firebase");
 
-/**
- * Populates the `usernames/{normalized}` index from existing user data.
- * GUARDED: Checks if migration already ran before downloading all users.
- * Reads all users, builds a map of lowercased usernames to user IDs,
- * and writes via a single multi-path update for atomicity.
- *
- * @returns {{ migrated: number }} - Count of usernames indexed
- */
+/** Populates usernames index from existing user data. */
 async function migrateUsernameIndex() {
   // Guard: Check if migration already ran by checking if usernames node exists
   const existingSnap = await db.ref("usernames").limitToFirst(1).once("value");
   if (existingSnap.exists()) {
-    console.log("[Migration] usernames index already exists. Skipping. Use force=true to re-run.");
     return { migrated: 0, skipped: true };
   }
 
@@ -38,17 +30,7 @@ async function migrateUsernameIndex() {
   return { migrated: count };
 }
 
-/**
- * Migrates FCM tokens from the legacy `fcmTokens/{userId}` node to `users/{userId}/fcmToken`.
- *
- * Steps:
- * 1. Reads both `users` and `fcmTokens` nodes in parallel
- * 2. Verifies all tokens in `fcmTokens/` exist in `users/{userId}/fcmToken`
- * 3. Copies missing tokens to the `users` node
- * 4. Removes the `fcmTokens` node ONLY after all tokens are confirmed present
- *
- * @returns {{ totalTokens: number, copiedCount: number, removed: boolean }}
- */
+/** Migrates FCM tokens from legacy fcmTokens index to user profiles. */
 async function migrateFcmTokens() {
   const [usersSnap, tokensSnap] = await Promise.all([
     db.ref("users").once("value"),
@@ -87,25 +69,11 @@ async function migrateFcmTokens() {
     }
   }
 
-  // DISABLED: Do NOT remove fcmTokens node — it's now the primary source for notifications.service.js
-  // The old migration logic that deleted /fcmTokens is no longer valid.
-  // if (allPresent) {
-  //   await db.ref("fcmTokens").remove();
-  // }
-
+  // fcmTokens node is preserved as it is the primary index for notifications.service.js.
   return { totalTokens, copiedCount, removed: false, message: "fcmTokens removal disabled — node is now used by notifications service" };
 }
 
-/**
- * Populates the `quizLevels` node from existing quiz data.
- * Reads the `quizzes` node, extracts all unique level numbers,
- * and writes a lightweight map: `quizLevels/{level}: true`.
- *
- * This allows clients to fetch available levels (~100 bytes)
- * without downloading the entire quizzes node (~2MB).
- *
- * @returns {{ levels: number[], count: number }}
- */
+/** Populates lightweight quizLevels index from quizzes data to save bandwidth. */
 async function migrateQuizLevels() {
   const snapshot = await db.ref("quizzes").once("value");
   if (!snapshot.exists()) return { levels: [], count: 0 };
