@@ -27,7 +27,7 @@ router.get("/:level", verifyFirebaseToken, async (req, res) => {
     }
 
     const quizzes = await getQuizzesByLevel(level);
-    res.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=3600");
+    res.set("Cache-Control", "public, max-age=600");
     return res.json({ quizzes, level, count: quizzes.length });
   } catch (error) {
     console.error("[quizzes] GET /:level error:", error.message);
