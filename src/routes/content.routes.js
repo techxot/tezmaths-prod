@@ -14,6 +14,9 @@ const {
   invalidateAll,
 } = require("../services/content.service");
 
+// Must match the difficulty keys in the app's utils/practiceDifficulty.ts.
+const PRACTICE_DIFFICULTIES = ["easy", "moderate", "difficult"];
+
 // ─── GET /api/content/practice-topics ─────────────────────────────────────────
 router.get("/practice-topics", verifyFirebaseToken, async (req, res) => {
   try {
@@ -36,6 +39,14 @@ router.get("/practice-questions/:topicId", verifyFirebaseToken, async (req, res)
 
     const data = await getPracticeQuestions(topicId);
     res.set("Cache-Control", "public, max-age=3600, stale-while-revalidate=600");
+
+    // Sends only the requested difficulty to keep Railway egress small.
+    const { difficulty } = req.query;
+    if (PRACTICE_DIFFICULTIES.includes(difficulty)) {
+      const part = data && typeof data === "object" ? data[difficulty] ?? null : null;
+      return res.json({ practiceQuestions: { [difficulty]: part }, topicId, difficulty });
+    }
+
     return res.json({ practiceQuestions: data, topicId });
   } catch (error) {
     console.error("[content] GET /practice-questions/:topicId error:", error.message);
