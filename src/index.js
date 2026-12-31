@@ -5,6 +5,7 @@ const { config } = require("dotenv");
 config();
 
 const compression = require("compression");
+const { verifyAdmin } = require("./middlewares/firebaseAuth.middleware");
 
 const app = express();
 
@@ -14,6 +15,8 @@ app.use("/api/payments/webhook", express.raw({ type: "application/json" }));
 // ─── Standard middleware ──────────────────────────────────────────────────────
 app.use(compression());
 app.use(cors({ origin: "*" }));
+// Question sheets exceed the default 100KB JSON limit; admins only, so the check runs before parsing.
+app.use("/api/quizzes/banks", verifyAdmin, express.json({ limit: "5mb" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -23,6 +26,7 @@ const notificationsRouter = require("./routes/notifications.routes");
 const migrationRouter = require("./routes/migration.routes");
 const leaderboardRouter = require("./routes/leaderboard.routes");
 const adminRouter = require("./routes/admin.routes");
+const questionBanksRouter = require("./routes/questionBanks.routes");
 const quizzesRouter = require("./routes/quizzes.routes");
 const contentRouter = require("./routes/content.routes");
 
@@ -31,6 +35,7 @@ app.use("/api/notifications", notificationsRouter);
 app.use("/api/migrate", migrationRouter);
 app.use("/api/leaderboard", leaderboardRouter);
 app.use("/api/admin", adminRouter);
+app.use("/api/quizzes/banks", questionBanksRouter);
 app.use("/api/quizzes", quizzesRouter);
 app.use("/api/content", contentRouter);
 

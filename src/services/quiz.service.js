@@ -1,4 +1,5 @@
 const { db } = require("../config/firebase");
+const questionBank = require("./questionBank.service");
 
 // Quiz Cache Service: manages in-memory and Firebase-backed level quiz caching.
 
@@ -38,6 +39,10 @@ async function deleteFromFirebaseCache(level) {
 
 // Fetches quizzes for a specific level from memory, Firebase cache, or source.
 async function getQuizzesByLevel(level) {
+  // A sheet shared across levels replaces the level's own quizzes.
+  const shared = await questionBank.getBankQuizzesForLevel(level);
+  if (shared) return shared;
+
   const now = Date.now();
   const cached = quizCache.get(level);
   if (cached && now - cached.timestamp < CACHE_TTL_MS) {
@@ -73,12 +78,14 @@ async function getQuizzesByLevel(level) {
 
 // Invalidate cache for a specific level (called when admin updates quizzes).
 async function invalidateLevel(level) {
+  questionBank.clearCache();
   quizCache.delete(level);
   await deleteFromFirebaseCache(level);
 }
 
 // Invalidate all quiz cache (called when admin does bulk operations).
 async function invalidateAll() {
+  questionBank.clearCache();
   quizCache.clear();
   try {
     await db.ref("_cache/quizzes").remove();
@@ -88,6 +95,7 @@ async function invalidateAll() {
 // Fetches lightweight random questions across levels 1-10 for battles.
 async function getBattleQuestions(count = 25) {
   const pool = [];
+  const seen = new Set(); // levels sharing a sheet return the same questions
   for (let lvl = 1; lvl <= 10; lvl++) {
     const quizzes = await getQuizzesByLevel(lvl);
     if (Array.isArray(quizzes)) {
@@ -96,7 +104,9 @@ async function getBattleQuestions(count = 25) {
           for (const q of qz.questions) {
             const questionText = q.questionText || q.question;
             const correctAnswer = q.correctAnswer !== undefined ? String(q.correctAnswer) : "";
-            if (questionText && correctAnswer) {
+            const key = String(questionText).replace(/\s+/g, "").toLowerCase();
+            if (questionText && correctAnswer && !seen.has(key)) {
+              seen.add(key);
               pool.push({
                 question: questionText,
                 questionText: questionText,
